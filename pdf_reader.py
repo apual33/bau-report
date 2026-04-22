@@ -95,6 +95,14 @@ def _join_continuation_lines(text: str) -> list[str]:
     return joined
 
 
+def _shift_week(date_str: str | None) -> str | None:
+    """Verschiebt ein Datum um 7 Tage nach hinten."""
+    d = _parse_date(date_str)
+    if d is None:
+        return date_str
+    return (d + timedelta(weeks=1)).strftime("%d.%m.%Y")
+
+
 def read_pdf(pdf_path: str) -> dict:
     try:
         raw_text = ""
@@ -136,8 +144,8 @@ def read_pdf(pdf_path: str) -> dict:
             entries.append({
                 "id": entry_id,
                 "name": name,
-                "start": start_norm,
-                "ende": ende_norm,
+                "start": _shift_week(start_norm),
+                "ende": _shift_week(ende_norm),
             })
 
         logger.info(f"PDF gelesen: {len(entries)} Einträge, {len(raw_text)} Zeichen Text")

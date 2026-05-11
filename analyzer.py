@@ -43,13 +43,16 @@ def analyze_pdf_content(pdf_content: dict, api_key: str) -> dict | None:
         "1. Die Liste enthält ausschließlich Arbeitsaufgaben – keine Überkategorien. "
         "Jede Aufgabe hat bereits ein 'kategorie'-Feld das du im JSON-Output verwendest.\n"
         "2. Einordnungslogik:\n"
+        "   - bereits_abgeschlossen: Enddatum liegt VOR dem Montag der aktuellen Woche. "
+        "Diese Aufgaben tauchen in KEINER anderen Kategorie auf.\n"
         "   - vorherige_woche.abgeschlossen: Enddatum liegt IN der vorherigen Woche.\n"
         "   - aktuelle_woche.laufend: Aufgabe überlappt mit der aktuellen Woche, d.h. "
         "Startdatum <= letzter Tag der aktuellen Woche UND Enddatum >= erster Tag der aktuellen Woche.\n"
         "   - naechste_woche.faengt_neu_an: Startdatum liegt GENAU IN der nächsten Woche "
         "(die genauen Datumsgrenzen stehen im User-Prompt). "
         "Aufgaben die erst in späteren Wochen starten gehören NICHT hier rein.\n"
-        "   - ueberfaellig: Enddatum liegt VOR dem heutigen Datum.\n"
+        "   - ueberfaellig: Enddatum liegt VOR dem heutigen Datum UND Enddatum liegt NICHT vor dem Montag der aktuellen Woche "
+        "(d.h. Enddatum >= Montag der aktuellen Woche ist FALSCH, also bereits_abgeschlossen hat Vorrang).\n"
         "3. Erfinde keine Aufgaben – nur was explizit im Plan steht.\n"
         "4. Datumsangaben sind im deutschen Format TT.MM.JJJJ.\n"
         "5. Antworte ausschließlich als JSON ohne Markdown-Codeblöcke."
@@ -77,12 +80,16 @@ Jedes Element in ALLEN Arrays hat die Felder "kategorie", "aufgabe", "start" und
   "naechste_woche": {{  // NUR Aufgaben mit Startdatum zwischen {next_mon.strftime('%d.%m.%Y')} und {next_sun.strftime('%d.%m.%Y')}
     "faengt_neu_an": [{{"kategorie": "Rohbau", "aufgabe": "Beispiel", "start": "05.05.2026", "ende": "08.05.2026"}}, ...]
   }},
-  "ueberfaellig": [{{"kategorie": "Rohbau", "aufgabe": "Beispiel", "start": "01.04.2026", "ende": "10.04.2026"}}, ...]
+  "ueberfaellig": [{{"kategorie": "Rohbau", "aufgabe": "Beispiel", "start": "01.04.2026", "ende": "10.04.2026"}}, ...],
+  "bereits_abgeschlossen": [{{"aufgabe": "Beispiel", "kategorie": "Rohbau", "ende": "22.04.2026"}}, ...]
 }}
-naechste_woche.faengt_neu_an darf NUR Aufgaben enthalten deren Startdatum zwischen
-{next_mon.strftime('%d.%m.%Y')} und {next_sun.strftime('%d.%m.%Y')} liegt.
-Aufgaben mit Startdatum ab {(next_sun + timedelta(days=1)).strftime('%d.%m.%Y')} oder später gehören NICHT rein.
-Wenn für eine Liste keine Aufgaben existieren, gib zwingend ein leeres Array [] zurück."""
+Regeln:
+- bereits_abgeschlossen: NUR Aufgaben deren Enddatum VOR {curr_mon.strftime('%d.%m.%Y')} (Montag der aktuellen Woche) liegt.
+  Diese Aufgaben dürfen in KEINER anderen Kategorie auftauchen.
+- naechste_woche.faengt_neu_an darf NUR Aufgaben enthalten deren Startdatum zwischen
+  {next_mon.strftime('%d.%m.%Y')} und {next_sun.strftime('%d.%m.%Y')} liegt.
+- Aufgaben mit Startdatum ab {(next_sun + timedelta(days=1)).strftime('%d.%m.%Y')} oder später gehören NICHT in naechste_woche.
+- Wenn für eine Liste keine Aufgaben existieren, gib zwingend ein leeres Array [] zurück."""
 
     client = anthropic.Anthropic(api_key=api_key)
 

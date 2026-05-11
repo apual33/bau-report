@@ -43,6 +43,7 @@ def _grouped_items_html(
     show_remaining: bool = False,
     show_bis: bool = False,
     show_ende: bool = False,
+    show_abgeschlossen: bool = False,
 ) -> str:
     if not items:
         return "<p><em>– Keine Einträge –</em></p>"
@@ -52,7 +53,7 @@ def _grouped_items_html(
         return "<ul>" + "".join(f"<li>{item}</li>" for item in items) + "</ul>"
 
     # Dicts mit "kategorie" + "aufgabe" — nach Kategorie gruppieren
-    grouped: dict[str, list[str]] = {}
+    grouped: dict[str, list[tuple[date | None, str]]] = {}
     for item in items:
         kat = item.get("kategorie") or "Allgemein"
         aufgabe = item.get("aufgabe") or str(item)
@@ -64,12 +65,22 @@ def _grouped_items_html(
             aufgabe += f" <em style='color:#888'>(bis {item['ende']})</em>"
         if show_ende and item.get("ende"):
             aufgabe += f" <em style='color:#c0392b'>(sollte fertig sein: {item['ende']})</em>"
-        grouped.setdefault(kat, []).append(aufgabe)
+        if show_abgeschlossen and item.get("ende"):
+            aufgabe += f" <em style='color:#27ae60'>(abgeschlossen {item['ende']})</em>"
+        sort_key: date | None = None
+        if show_abgeschlossen and item.get("ende"):
+            try:
+                sort_key = datetime.strptime(item["ende"], "%d.%m.%Y").date()
+            except ValueError:
+                pass
+        grouped.setdefault(kat, []).append((sort_key, aufgabe))
 
     html = ""
-    for kat, aufgaben in grouped.items():
+    for kat, entries in grouped.items():
+        if show_abgeschlossen:
+            entries.sort(key=lambda x: x[0] or date.min)
         html += f'<p><strong>&#128296; {kat}</strong></p>'
-        html += "<ul>" + "".join(f"<li>{a}</li>" for a in aufgaben) + "</ul>"
+        html += "<ul>" + "".join(f"<li>{a}</li>" for _, a in entries) + "</ul>"
     return html
 
 
@@ -108,6 +119,10 @@ def _build_html(analysis: dict, today: date) -> str:
   {_grouped_items_html(analysis.get('ueberfaellig', []), show_ende=True)}
 
   <hr style="border: 1px solid #ccc;">
+  <h2 style="color: #27ae60;">&#9989; BEREITS ABGESCHLOSSEN</h2>
+  {_grouped_items_html(analysis.get('bereits_abgeschlossen', []), show_abgeschlossen=True)}
+
+  <hr style="border: 1px solid #ccc;">
   <p><em>Dieser Bericht wurde automatisch generiert.</em></p>
 </body>
 </html>"""
@@ -129,8 +144,7 @@ def _build_fallback_html(error_msg: str, today: date) -> str:
 def send_email(
     gmail_user: str,
     gmail_password: str,
-    recipient_1: str,
-    recipient_2: str,
+    recipients: list[str],
     analysis: dict | None,
     today: date,
     test_mode: bool = False,
@@ -153,9 +167,9 @@ def send_email(
         recipients = [gmail_user]
         logger.info("Test-Modus: Email wird nur an GMAIL_USER gesendet")
     else:
-        msg["To"] = recipient_1
-        msg["Cc"] = recipient_2
-        recipients = [recipient_1, recipient_2]
+        msg["To"] = recipients[0]
+        if len(recipients) > 1:
+            msg["Cc"] = ", ".join(recipients[1:])
 
     msg.attach(MIMEText(html_body, "html", "utf-8"))
 

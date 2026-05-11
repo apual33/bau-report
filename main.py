@@ -63,8 +63,7 @@ def main():
         PDF_PATH,
         GMAIL_USER,
         GMAIL_APP_PASSWORD,
-        RECIPIENT_1,
-        RECIPIENT_2,
+        recipients,
         ANTHROPIC_API_KEY,
     )
 
@@ -123,8 +122,7 @@ def main():
         send_email(
             gmail_user=GMAIL_USER,
             gmail_password=GMAIL_APP_PASSWORD,
-            recipient_1=RECIPIENT_1,
-            recipient_2=RECIPIENT_2,
+            recipients=recipients,
             analysis=analysis,
             today=today,
             test_mode=args.test,
